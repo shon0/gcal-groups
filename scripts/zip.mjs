@@ -1,4 +1,4 @@
-// dist/ を配るための zip にする（gcal-groups-<version>.zip）
+// dist/ を、Chrome に入れるための zip にする（gcal-groups-<version>.zip）
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";

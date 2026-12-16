@@ -8,18 +8,14 @@ Googleカレンダー（calendar.google.com）の左の欄の「他のカレン�
 
 ## zip の手に入れ方
 
-次のどれかで `gcal-groups-<版>.zip`（例: `gcal-groups-0.1.0.zip`）を手に入れます。
+次のどちらかで `gcal-groups-<版>.zip`（例: `gcal-groups-0.1.0.zip`）を手に入れます。
 
-### A. 人から受け取る
-
-配っている人から `gcal-groups-<版>.zip` を受け取ります。
-
-### B. GitHub Actions の成果物（Artifacts）から取る
+### A. GitHub Actions の成果物（Artifacts）から取る
 
 ワークフロー「CI」が、PR と main への push のたびに zip を作り、成果物 `gcal-groups-zip` として置いています。
 
 - リポジトリは非公開なので、取れるのはこのリポジトリに入れる人だけです
-- 成果物は 90 日で消えます。消えていたら、新しい実行から取るか、C の方法で作ります
+- 成果物は 90 日で消えます。消えていたら、新しい実行から取るか、B の方法で作ります
 - 正式に使うものは、main ブランチの成功した実行から取ってください（PR の実行の zip は、レビュー前の変更を含みます）
 
 画面で取る:
@@ -41,7 +37,7 @@ gh run download <実行の ID> --repo shon0/gcal-groups --name gcal-groups-zip -
 
 `gh run download` は外側の zip を自分で展開するので、指定したフォルダに `gcal-groups-<版>.zip` がそのまま出てきます。
 
-### C. 手元で作る
+### B. 手元で作る
 
 Node.js 26（`.node-version`）と `zip` コマンドが要ります。
 
@@ -92,7 +88,7 @@ npm ci
 npm test          # 単体テストと、左の欄を模した画面での流れのテスト（vitest + jsdom）
 npm run typecheck
 npm run build     # dist/ に拡張機能を組み立てる
-npm run zip       # build して gcal-groups-<版>.zip を作る（配るのはこの zip）
+npm run zip       # build して gcal-groups-<版>.zip を作る（Chrome に入れるのはこの zip）
 ```
 
 開発中は `dist/` を「パッケージ化されていない拡張機能を読み込む」で読み込み、`npm run build` のあとに再読み込みします。版は `package.json` の `version` が `manifest.json` に入ります。GitHub Actions でも、PR ごとにテストと zip の作成を回し、zip を成果物として置きます。ウェブストアには載せません。
