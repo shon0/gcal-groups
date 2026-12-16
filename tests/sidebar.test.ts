@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { handleRequest } from "../src/content/handler";
+import { applyPlan, decodeCalendarId, readSidebar, SidebarUnreadableError } from "../src/content/sidebar";
+import { ALICE, BOB, buildFakeSidebar, CAROL, HOLIDAYS, ME, standardSidebar, TASKS } from "./fixtures/sidebar";
+
+describe("decodeCalendarId", () => {
+  it("base64 の data-id を ID に戻す", () => {
+    expect(decodeCalendarId(btoa("alice@example.com"))).toBe("alice@example.com");
+    expect(decodeCalendarId(btoa("ja.japanese#holiday@group.v.calendar.google.com"))).toBe(
+      "ja.japanese#holiday@group.v.calendar.google.com",
+    );
+  });
+
+  it("末尾の = が省かれていても戻せる", () => {
+    expect(decodeCalendarId(btoa("bob@example.com").replace(/=+$/, ""))).toBe("bob@example.com");
+  });
+
+  it("base64 でなくメールアドレスそのものなら、そのまま使う", () => {
+    expect(decodeCalendarId("alice@example.com")).toBe("alice@example.com");
+  });
+
+  it("空や読めない値は null", () => {
+    expect(decodeCalendarId("")).toBeNull();
+    expect(decodeCalendarId("   ")).toBeNull();
+    expect(decodeCalendarId("!!!")).toBeNull();
+  });
+});
+
+describe("readSidebar", () => {
+  it("名前・チェック・見出し（日本語の aria-label）を読む", () => {
+    const { doc } = standardSidebar();
+    const cals = readSidebar(doc);
+    expect(cals.find((c) => c.id === ME.id)).toEqual({ ...ME, section: "mine", checked: true });
+    expect(cals.find((c) => c.id === TASKS.id)?.section).toBe("mine");
+    expect(cals.find((c) => c.id === HOLIDAYS.id)).toEqual({ ...HOLIDAYS, section: "other", checked: true });
+    expect(cals.find((c) => c.id === CAROL.id)).toEqual({ ...CAROL, section: "other", checked: false });
+    expect(cals).toHaveLength(8);
+  });
+
+  it("英語の aria-label でも見分ける", () => {
+    const { doc } = buildFakeSidebar({
+      mine: [{ ...ME, checked: true }],
+      other: [{ ...ALICE }],
+      labels: { mine: "My calendars", other: "Other calendars" },
+    });
+    expect(readSidebar(doc).map((c) => c.section)).toEqual(["mine", "other"]);
+  });
+
+  it("aria-label がなければ、並び順（1 つ目の一覧がマイカレンダー）で見分ける", () => {
+    const { doc } = buildFakeSidebar({
+      mine: [{ ...ME, checked: true }],
+      other: [{ ...ALICE }, { ...BOB }],
+      labels: { mine: null, other: null },
+    });
+    expect(readSidebar(doc).map((c) => c.section)).toEqual(["mine", "other", "other"]);
+  });
+
+  it("予定の中身は読まない（返すのは ID・名前・見出し・チェックだけ）", () => {
+    const { doc } = standardSidebar();
+    const json = JSON.stringify(readSidebar(doc));
+    expect(json).not.toContain("極秘の会議");
+    for (const c of readSidebar(doc)) expect(Object.keys(c).sort()).toEqual(["checked", "id", "name", "section"]);
+  });
+
+  it("data-id のない項目は飛ばす", () => {
+    const { doc } = standardSidebar();
+    const li = doc.querySelector('li[role="listitem"]')!;
+    li.querySelector("[data-id]")!.removeAttribute("data-id");
+    expect(readSidebar(doc).map((c) => c.id)).not.toContain(ME.id);
+  });
+
+  it("カレンダーの項目が 1 件も読めなければ SidebarUnreadableError", () => {
+    const doc = document.implementation.createHTMLDocument("x");
+    doc.body.innerHTML = '<div role="list"><li role="listitem"><div>形が変わった</div></li></div>';
+    expect(() => readSidebar(doc)).toThrow(SidebarUnreadableError);
+  });
+});
+
+describe("applyPlan", () => {
+  it("data-id の要素を押して付け外しし、すでに望む状態のものは押さない", async () => {
+    const fake = standardSidebar();
+    const failed = await applyPlan(fake.doc, { check: [CAROL.id, ME.id], uncheck: [BOB.id], missing: [] });
+    expect(failed).toEqual([]);
+    expect(fake.clicks).toEqual([CAROL.id, BOB.id]);
+    expect(fake.state()[CAROL.id]).toBe(true);
+    expect(fake.state()[BOB.id]).toBe(false);
+  });
+
+  it("押したあと遅れてチェックが変わっても待つ", async () => {
+    const fake = standardSidebar({ delayMs: 30 });
+    const failed = await applyPlan(fake.doc, { check: [CAROL.id], uncheck: [ALICE.id], missing: [] }, { pollMs: 5 });
+    expect(failed).toEqual([]);
+    expect(fake.state()[CAROL.id]).toBe(true);
+    expect(fake.state()[ALICE.id]).toBe(false);
+  });
+
+  it("押すたびに左の欄が描き直されても、探し直して続ける", async () => {
+    const fake = standardSidebar({ rerender: true });
+    const failed = await applyPlan(fake.doc, { check: [CAROL.id], uncheck: [ALICE.id, BOB.id], missing: [] });
+    expect(failed).toEqual([]);
+    expect(fake.state()).toMatchObject({ [CAROL.id]: true, [ALICE.id]: false, [BOB.id]: false });
+  });
+
+  it("押してもチェックが変わらなければ failed に入れる", async () => {
+    const fake = standardSidebar({ inert: true });
+    const failed = await applyPlan(fake.doc, { check: [CAROL.id], uncheck: [], missing: [] }, { timeoutMs: 20, pollMs: 5 });
+    expect(failed).toEqual([CAROL.id]);
+  });
+
+  it("途中で消えた人は failed に入れ、ほかは続ける", async () => {
+    const fake = standardSidebar();
+    const failed = await applyPlan(fake.doc, { check: ["ghost@example.com", CAROL.id], uncheck: [], missing: [] });
+    expect(failed).toEqual(["ghost@example.com"]);
+    expect(fake.state()[CAROL.id]).toBe(true);
+  });
+});
+
+describe("handleRequest", () => {
+  it("左の欄が読めなければ unreadable を返す", async () => {
+    const doc = document.implementation.createHTMLDocument("x");
+    for (const type of ["list", "showAll"] as const) {
+      expect(await handleRequest(doc, { type })).toEqual({ ok: false, error: "unreadable" });
+    }
+    expect(await handleRequest(doc, { type: "switch", members: [] })).toEqual({ ok: false, error: "unreadable" });
+  });
+
+  it("切り替えのあと、新しい状態と見つからなかった人を返す", async () => {
+    const fake = standardSidebar();
+    const gone = { id: "dave@example.com", name: "Dave" };
+    const res = await handleRequest(fake.doc, { type: "switch", members: [{ ...CAROL }, gone] });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.missing).toEqual([gone]);
+    expect(res.failed).toEqual([]);
+    expect(res.calendars.find((c) => c.id === CAROL.id)?.checked).toBe(true);
+    expect(res.calendars.find((c) => c.id === ALICE.id)?.checked).toBe(false);
+  });
+});

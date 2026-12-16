@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "カレンダーのグループ切り替え",
+  "description": "Googleカレンダーの「他のカレンダー」を、作っておいたグループで切り替えます。",
+  "version": "0.1.0",
+  "permissions": ["storage"],
+  "host_permissions": ["https://calendar.google.com/*"],
+  "action": { "default_popup": "popup.html", "default_title": "カレンダーのグループ" },
+  "content_scripts": [
+    {
+      "matches": ["https://calendar.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'none'"
+  }
+}

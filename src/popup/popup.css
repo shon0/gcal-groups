@@ -1,0 +1,23 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; font-size: 13px; }
+body { margin: 0; width: 320px; }
+main { padding: 12px; }
+h1 { font-size: 14px; margin: 0 0 10px; }
+ul { list-style: none; margin: 0; padding: 0; }
+.groups li.group { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #8884; }
+.groups .switch { flex: 1; text-align: left; font-weight: 600; background: none; border: none; padding: 6px 4px; cursor: pointer; color: inherit; }
+.groups .switch:hover { background: #8882; border-radius: 4px; }
+.groups .count { opacity: 0.6; font-size: 12px; }
+.empty { opacity: 0.6; padding: 8px 0; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+button { cursor: pointer; }
+.status { margin-top: 10px; white-space: pre-line; }
+.status p { margin: 0; }
+.status.error .status-text { color: #c5221f; }
+.status-hint { opacity: 0.7; font-size: 12px; margin-top: 4px !important; }
+.name-label { display: flex; flex-direction: column; gap: 4px; }
+.name-label input { padding: 4px; font-size: 13px; }
+.people-title { margin: 12px 0 4px; font-weight: 600; }
+.people { max-height: 300px; overflow-y: auto; }
+.people li { padding: 3px 0; }
+.note { opacity: 0.6; font-size: 12px; }
+.form-error { color: #c5221f; min-height: 1em; margin: 6px 0 0; }
