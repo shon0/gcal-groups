@@ -17,7 +17,7 @@ Googleカレンダーの「他のカレンダー」をグループで切り替�
 
 ## コミットの前
 
-開発用の Node.js は 26（`.nvmrc`）。コミットの前に `npm test` と `npm run typecheck` を通す。
+開発用の Node.js は 26（`.node-version`）。コミットの前に `npm test` と `npm run typecheck` を通す。
 
 ## 仕様と記録
 
