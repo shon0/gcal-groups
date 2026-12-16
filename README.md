@@ -39,7 +39,7 @@ Googleカレンダー（calendar.google.com）の左の欄の「他のカレン�
 
 ## 開発
 
-Node.js 22 を使います。
+Node.js 26 を使います（`.nvmrc`）。
 
 ```sh
 npm ci
