@@ -6,15 +6,61 @@ Googleカレンダー（calendar.google.com）の左の欄の「他のカレン�
 - 読めるのは calendar.google.com の画面だけです。外部への通信はしません。予定の中身は読まず、左の欄のカレンダーの名前とチェックだけを扱います
 - グループは、そのPCのChromeの中（`chrome.storage.local`）だけに保存します。同期も共有もしません
 
-## 入れ方（受け取った人）
+## zip の手に入れ方
 
-1. 配られた `gcal-groups-<版>.zip` を、消さない場所に展開する（展開したフォルダを消すと、拡張機能も動かなくなります）
+次のどれかで `gcal-groups-<版>.zip`（例: `gcal-groups-0.1.0.zip`）を手に入れます。
+
+### A. 人から受け取る
+
+配っている人から `gcal-groups-<版>.zip` を受け取ります。
+
+### B. GitHub Actions の成果物（Artifacts）から取る
+
+ワークフロー「CI」が、PR と main への push のたびに zip を作り、成果物 `gcal-groups-zip` として置いています。
+
+- リポジトリは非公開なので、取れるのはこのリポジトリに入れる人だけです
+- 成果物は 90 日で消えます。消えていたら、新しい実行から取るか、C の方法で作ります
+- 正式に使うものは、main ブランチの成功した実行から取ってください（PR の実行の zip は、レビュー前の変更を含みます）
+
+画面で取る:
+
+1. リポジトリの **Actions** タブを開き、左の一覧から **CI** を選ぶ
+2. 取りたい実行（main ブランチで、緑のチェックが付いたもの）を押す
+3. 実行のページの下にある **Artifacts** から `gcal-groups-zip` を押して落とす
+4. 落ちてくる `gcal-groups-zip.zip` は、zip をもう一つの zip で包んだものです。一度展開し、中の `gcal-groups-<版>.zip` を使います
+
+`gh`（GitHub CLI）で取る:
+
+```sh
+# main で最後に成功した CI の実行の ID を調べる
+gh run list --repo shon0/gcal-groups --workflow CI --branch main --status success --limit 1
+
+# 成果物を落とす（<実行の ID> は上で出た ID。gcal-groups-zip/ に gcal-groups-<版>.zip ができる）
+gh run download <実行の ID> --repo shon0/gcal-groups --name gcal-groups-zip --dir gcal-groups-zip
+```
+
+`gh run download` は外側の zip を自分で展開するので、指定したフォルダに `gcal-groups-<版>.zip` がそのまま出てきます。
+
+### C. 手元で作る
+
+Node.js 26（`.node-version`）と `zip` コマンドが要ります。
+
+```sh
+git clone https://github.com/shon0/gcal-groups.git
+cd gcal-groups
+npm ci
+npm run zip   # リポジトリの直下に gcal-groups-<版>.zip ができる
+```
+
+## 入れ方
+
+1. 手に入れた `gcal-groups-<版>.zip` を、消さない場所に展開する（展開したフォルダを消すと、拡張機能も動かなくなります）
 2. Chrome で `chrome://extensions` を開く
 3. 右上の「デベロッパー モード」をオンにする
 4. 「パッケージ化されていない拡張機能を読み込む」を押し、展開したフォルダ（`manifest.json` があるフォルダ）を選ぶ
 5. ツールバーのパズルのアイコンから「カレンダーのグループ切り替え」をピン留めしておくと便利です
 
-新しい版を受け取ったときは、同じフォルダの中身を入れ替えて、`chrome://extensions` でこの拡張機能の再読み込みボタンを押します。作ったグループは残ります。
+新しい版を手に入れたときは、同じフォルダの中身を入れ替えて、`chrome://extensions` でこの拡張機能の再読み込みボタンを押します。作ったグループは残ります。
 
 ## 使い方
 
