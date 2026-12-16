@@ -1,10 +1,15 @@
 import type { Request, Response } from "../core/messages";
 import { planShowAll, planSwitch } from "../core/plan";
-import { applyPlan, readSidebar, SidebarUnreadableError, type ApplyOptions } from "./sidebar";
+import { applyPlan, ensureSidebarOpen, readSidebar, SidebarUnreadableError, type ApplyOptions } from "./sidebar";
 
-/** ポップアップからの依頼を、開いているカレンダー画面に対して実行する */
+/**
+ * ポップアップからの依頼を、開いているカレンダー画面に対して実行する。
+ * 左のメニューが閉じていれば、先に開く（開いたまま残す）。
+ */
 export async function handleRequest(doc: Document, req: Request, opts?: ApplyOptions): Promise<Response> {
   try {
+    if (!(await ensureSidebarOpen(doc, opts))) return { ok: false, error: "unreadable" };
+
     const before = readSidebar(doc);
     if (req.type === "list") return { ok: true, calendars: before, missing: [], failed: [] };
 

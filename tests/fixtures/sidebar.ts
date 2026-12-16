@@ -20,6 +20,18 @@ export interface FakeSidebarOptions {
   rerender?: boolean;
   /** 押しても何も起きない（画面が作り替えられた場合など） */
   inert?: boolean;
+  /**
+   * 左のメニューの状態。open = 開いている、removed = 閉じていて一覧が DOM にない、
+   * hidden = 閉じていて一覧が DOM に残ったまま隠れている
+   */
+  drawer?: "open" | "removed" | "hidden";
+  /**
+   * 左上のメニューのボタン。ja / en = aria-label 付き、gb-svg = aria-label がなく #gb の中の svg のボタン、
+   * none = ボタンがない、broken = 押しても開かない
+   */
+  menuButton?: "ja" | "en" | "gb-svg" | "none" | "broken";
+  /** メニューのボタンを押してから一覧が出るまでの遅れ（ms） */
+  openDelayMs?: number;
 }
 
 export interface FakeSidebar {
@@ -27,6 +39,10 @@ export interface FakeSidebar {
   /** 今のチェックの状態（ID → checked） */
   state(): Record<string, boolean>;
   clicks: string[];
+  /** 左のメニューが開いているか */
+  drawerOpen(): boolean;
+  /** メニューのボタンが押された回数 */
+  menuClicks(): number;
 }
 
 export function buildFakeSidebar(opts: FakeSidebarOptions): FakeSidebar {
@@ -88,11 +104,45 @@ export function buildFakeSidebar(opts: FakeSidebarOptions): FakeSidebar {
     return wrap;
   };
 
+  // 左上のメニューのボタン（Google のバー #gb の中）
+  const gb = doc.createElement("header");
+  gb.id = "gb";
+  let menuClicks = 0;
+  const kind = opts.menuButton ?? "ja";
+  if (kind !== "none") {
+    const btn = doc.createElement("div");
+    btn.setAttribute("role", "button");
+    if (kind === "ja" || kind === "broken") btn.setAttribute("aria-label", "メインメニュー");
+    if (kind === "en") btn.setAttribute("aria-label", "Main menu");
+    btn.append(doc.createElementNS("http://www.w3.org/2000/svg", "svg"));
+    btn.addEventListener("click", () => {
+      menuClicks++;
+      if (kind === "broken") return;
+      const toggle = () => setDrawer(!drawerOpen);
+      if (opts.openDelayMs) setTimeout(toggle, opts.openDelayMs);
+      else toggle();
+    });
+    gb.append(btn);
+  }
+
+  const drawer = doc.createElement("div");
   const nav = doc.createElement("div");
   nav.id = "drawerMiniMonthNavigator";
-  doc.body.append(nav, section(labels.mine, opts.mine), section(labels.other, opts.other));
+  const sections = [section(labels.mine, opts.mine), section(labels.other, opts.other)];
+  let drawerOpen = (opts.drawer ?? "open") === "open";
+  const setDrawer = (open: boolean) => {
+    drawerOpen = open;
+    if (opts.drawer === "hidden") {
+      drawer.style.display = open ? "" : "none";
+    } else {
+      drawer.replaceChildren(...(open ? [nav, ...sections] : []));
+    }
+  };
+  if (opts.drawer === "hidden") drawer.append(nav, ...sections);
+  setDrawer(drawerOpen);
+  doc.body.append(gb, drawer);
 
-  return { doc, state: () => Object.fromEntries(state), clicks };
+  return { doc, state: () => Object.fromEntries(state), clicks, drawerOpen: () => drawerOpen, menuClicks: () => menuClicks };
 }
 
 /** よく使う左の欄: 自分、タスク、誕生日、祝日、他の人 3 人、共有カレンダー */

@@ -10,6 +10,7 @@ import { normalizeId } from "../core/plan";
  *     div[data-id="<カレンダー ID を base64 にしたもの>"]   … 押すとチェックが付け外しされる
  *       input[type="checkbox"][aria-label="<カレンダーの名前>"]
  * 見出し（マイカレンダー / 他のカレンダー）は、祖先の aria-label か、一覧の並び順で見分ける。
+ * 左のメニューが閉じていれば、左上のメニューのボタン（aria-label「メインメニュー」/「Main menu」）を押して開く。
  */
 
 export class SidebarUnreadableError extends Error {
@@ -84,6 +85,58 @@ function readItems(doc: Document): SidebarItem[] {
   });
 }
 
+/** 要素か祖先が隠されているか（左のメニューを閉じると、一覧が DOM に残ったまま隠れることがある） */
+function isHidden(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (node.hasAttribute("hidden") || node.getAttribute("aria-hidden") === "true") return true;
+    // 画面に結び付いていない文書（テストなど）では、計算済みのスタイルの代わりに style 属性を見る
+    const style = view ? view.getComputedStyle(node) : (node as HTMLElement).style;
+    if (style && (style.display === "none" || style.visibility === "hidden")) return true;
+  }
+  return false;
+}
+
+/** 左のメニューが開いていて、カレンダーの一覧が見えているか */
+export function isSidebarOpen(doc: Document): boolean {
+  const items = Array.from(doc.querySelectorAll(ITEM_SELECTOR)).filter((li) => li.querySelector("[data-id]"));
+  return items.length > 0 && items.some((li) => !isHidden(li));
+}
+
+const MENU_LABELS = ["メインメニュー", "main menu"];
+
+/**
+ * 左のメニューを開閉するボタン（画面の左上の三本線）を探す。
+ * aria-label（日本語・英語）で探し、なければ Calendar Selector v0.1.7 と同じく
+ * Google のバー（#gb）の中の最初の svg を持つボタンを使う。
+ */
+export function findMenuButton(doc: Document): HTMLElement | null {
+  const buttons = Array.from(doc.querySelectorAll<HTMLElement>('button, [role="button"]'));
+  const byLabel = buttons.find((b) => MENU_LABELS.includes((b.getAttribute("aria-label") ?? "").trim().toLowerCase()));
+  if (byLabel) return byLabel;
+  const svgParent = doc.querySelector("#gb svg")?.parentElement;
+  if (svgParent && (svgParent.tagName === "BUTTON" || svgParent.getAttribute("role") === "button")) return svgParent;
+  return null;
+}
+
+/**
+ * 左のメニューが閉じていれば、メニューのボタンを押して開く（開いたまま残す）。
+ * 開いている、または開けたら true。ボタンがない・押しても開かなければ false。
+ */
+export async function ensureSidebarOpen(doc: Document, opts: ApplyOptions = {}): Promise<boolean> {
+  if (isSidebarOpen(doc)) return true;
+  const button = findMenuButton(doc);
+  if (!button) return false;
+  button.click();
+  const timeoutMs = opts.openTimeoutMs ?? 2000;
+  const pollMs = opts.pollMs ?? 50;
+  for (let waited = 0; waited < timeoutMs; waited += pollMs) {
+    await sleep(pollMs);
+    if (isSidebarOpen(doc)) return true;
+  }
+  return isSidebarOpen(doc);
+}
+
 /** 左の欄のカレンダーの名前とチェックだけを読む */
 export function readSidebar(doc: Document): SidebarCalendar[] {
   return readItems(doc).map((i) => i.calendar);
@@ -100,6 +153,8 @@ export interface ApplyOptions {
   /** 押したあと、チェックが変わるのを待つ長さ */
   timeoutMs?: number;
   pollMs?: number;
+  /** 左のメニューのボタンを押してから、一覧が出るのを待つ長さ */
+  openTimeoutMs?: number;
 }
 
 /**

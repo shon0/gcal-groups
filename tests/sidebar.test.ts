@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../src/content/handler";
-import { applyPlan, decodeCalendarId, readSidebar, SidebarUnreadableError } from "../src/content/sidebar";
+import { applyPlan, decodeCalendarId, ensureSidebarOpen, isSidebarOpen, readSidebar, SidebarUnreadableError } from "../src/content/sidebar";
 import { ALICE, BOB, buildFakeSidebar, CAROL, HOLIDAYS, ME, standardSidebar, TASKS } from "./fixtures/sidebar";
 
 describe("decodeCalendarId", () => {
@@ -134,5 +134,60 @@ describe("handleRequest", () => {
     expect(res.failed).toEqual([]);
     expect(res.calendars.find((c) => c.id === CAROL.id)?.checked).toBe(true);
     expect(res.calendars.find((c) => c.id === ALICE.id)?.checked).toBe(false);
+  });
+});
+
+describe("左のメニューが閉じているとき", () => {
+  it.each(["removed", "hidden"] as const)("閉じていれば（%s）メニューのボタンを押して開く", async (drawer) => {
+    const fake = standardSidebar({ drawer });
+    expect(isSidebarOpen(fake.doc)).toBe(false);
+    expect(await ensureSidebarOpen(fake.doc, { pollMs: 1 })).toBe(true);
+    expect(fake.menuClicks()).toBe(1);
+    expect(fake.drawerOpen()).toBe(true);
+  });
+
+  it("開いていればボタンを押さない（閉じてしまわない）", async () => {
+    const fake = standardSidebar();
+    expect(await ensureSidebarOpen(fake.doc)).toBe(true);
+    expect(fake.menuClicks()).toBe(0);
+    expect(fake.drawerOpen()).toBe(true);
+  });
+
+  it.each(["en", "gb-svg"] as const)("英語の aria-label や #gb の svg のボタン（%s）でも開ける", async (menuButton) => {
+    const fake = standardSidebar({ drawer: "removed", menuButton });
+    expect(await ensureSidebarOpen(fake.doc, { pollMs: 1 })).toBe(true);
+    expect(fake.drawerOpen()).toBe(true);
+  });
+
+  it("押してから遅れて開いても待つ", async () => {
+    const fake = standardSidebar({ drawer: "removed", openDelayMs: 30 });
+    expect(await ensureSidebarOpen(fake.doc, { pollMs: 5 })).toBe(true);
+  });
+
+  it("ボタンがなければ開けない", async () => {
+    const fake = standardSidebar({ drawer: "removed", menuButton: "none" });
+    expect(await ensureSidebarOpen(fake.doc, { pollMs: 1, openTimeoutMs: 10 })).toBe(false);
+  });
+
+  it("押しても開かなければ、1 回だけ押してあきらめる", async () => {
+    const fake = standardSidebar({ drawer: "removed", menuButton: "broken" });
+    expect(await ensureSidebarOpen(fake.doc, { pollMs: 1, openTimeoutMs: 10 })).toBe(false);
+    expect(fake.menuClicks()).toBe(1);
+  });
+
+  it("閉じた状態から開いて切り替え、メニューは開いたまま残す", async () => {
+    const fake = standardSidebar({ drawer: "hidden" });
+    const res = await handleRequest(fake.doc, { type: "switch", members: [{ ...CAROL }] }, { pollMs: 1 });
+    expect(res.ok).toBe(true);
+    expect(fake.state()).toMatchObject({ [CAROL.id]: true, [ALICE.id]: false, [BOB.id]: false, [ME.id]: true });
+    expect(fake.drawerOpen()).toBe(true);
+    expect(fake.menuClicks()).toBe(1);
+  });
+
+  it("開けなければ unreadable を返し、何も押さない", async () => {
+    const fake = standardSidebar({ drawer: "hidden", menuButton: "broken" });
+    const res = await handleRequest(fake.doc, { type: "showAll" }, { pollMs: 1, openTimeoutMs: 10 });
+    expect(res).toEqual({ ok: false, error: "unreadable" });
+    expect(fake.clicks).toEqual([]);
   });
 });

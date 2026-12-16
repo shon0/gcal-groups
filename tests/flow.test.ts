@@ -16,7 +16,7 @@ function bridgeTo(fake: FakeSidebar | null): CalendarBridge & { calendarOpen: bo
     async send(req: Parameters<CalendarBridge["send"]>[0]): Promise<BridgeResult> {
       if (!b.calendarOpen || !fake) return { ok: false, error: "no-calendar" };
       // メッセージの受け渡しと同じく、JSON にできる値だけが渡るようにする
-      return JSON.parse(JSON.stringify(await handleRequest(fake.doc, JSON.parse(JSON.stringify(req)), { pollMs: 1 })));
+      return JSON.parse(JSON.stringify(await handleRequest(fake.doc, JSON.parse(JSON.stringify(req)), { pollMs: 1, openTimeoutMs: 20 })));
     },
   };
   return b;
@@ -224,5 +224,43 @@ describe("作成 → 切り替え → すべて表示", () => {
     await createGroup(root, '<img src=x onerror="alert(1)">', [ALICE.id]);
     expect(root.querySelector("img")).toBeNull();
     expect(root.textContent).toContain('<img src=x onerror="alert(1)">');
+  });
+
+  it("左のメニューが閉じていても、開いてから作成 → 切り替え → すべて表示する", async () => {
+    fake = standardSidebar({ drawer: "removed" });
+    bridge = bridgeTo(fake);
+    app = new PopupApp({ root, store, bridge, confirm: () => true, newId: () => "g1" });
+    await app.start();
+
+    await createGroup(root, "開発チーム", [CAROL.id]);
+    expect(fake.menuClicks()).toBe(1);
+    expect(store.groups[0].members).toEqual([{ ...CAROL }]);
+
+    await click(groupRow(root, "開発チーム"), ".switch");
+    expect(statusText(root)).toBe("「開発チーム」に切り替えました");
+    expect(fake.state()).toMatchObject({ [ME.id]: true, [ALICE.id]: false, [BOB.id]: false, [CAROL.id]: true });
+
+    await click(root, "#show-all");
+    expect(fake.state()).toMatchObject({ [ALICE.id]: true, [BOB.id]: true, [CAROL.id]: true });
+    // 開いたメニューはそのまま。開いたあとは押し直さない
+    expect(fake.drawerOpen()).toBe(true);
+    expect(fake.menuClicks()).toBe(1);
+  });
+
+  it("左のメニューを開けなければ、読めなかった文言と、メニューを開く補足を出す", async () => {
+    fake = standardSidebar({ drawer: "hidden", menuButton: "broken" });
+    bridge = bridgeTo(fake);
+    await store.save([{ id: "g1", name: "開発チーム", members: [{ ...ALICE }] }]);
+    app = new PopupApp({ root, store, bridge, confirm: () => true, newId: () => "x" });
+    await app.start();
+
+    await click(groupRow(root, "開発チーム"), ".switch");
+    expect(statusText(root)).toBe(MSG_UNREADABLE);
+    expect(root.querySelector(".status-hint")?.textContent).toBe("左のメニューが閉じていれば開いてから、もう一度押してください");
+    expect(fake.clicks).toEqual([]);
+
+    await click(root, "#new-group");
+    expect(statusText(root)).toBe(MSG_UNREADABLE);
+    expect(root.querySelector("#group-name")).toBeNull();
   });
 });
