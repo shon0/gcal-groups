@@ -4,7 +4,7 @@ Googleカレンダーの「他のカレンダー」をグループで切り替�
 
 ## 境界
 
-- **Google の画面への依存は `src/content/sidebar.ts` に閉じ込める。** 画面の作りが変わったら、`sidebar.ts` 冒頭の前提のコメントと、左の欄を模した `tests/fixtures/sidebar.ts` を同じ変更で直す。ほかのファイルは Google の DOM を知らないままにする
+- **Google の画面への依存は `src/content/sidebar.ts` に閉じ込める。** 画面の作りが変わったら、`sidebar.ts` 冒頭の前提のコメントと、左の欄を模した `tests/fixtures/sidebar.ts` を同じ変更で直す。ほかのファイルは Google の DOM を知らないままにする。`tests/boundary.test.ts` が、`sidebar.ts` の外で Google の画面を読むコード（`querySelector`、`closest`、`data-id`、`aria-*` など）を見つけると落ちる。調べる範囲と除外の理由は、そのファイルの冒頭にある
 - **権限は `storage` と `https://calendar.google.com/*` だけ**（`src/manifest.json`）。通信は拡張機能の中で完結させ、外部へは送らない。左の欄で扱うのはカレンダーの ID・名前・チェックだけで、予定の中身は読まない
 - 保存先は `chrome.storage.local`（同期しない）
 
