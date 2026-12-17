@@ -37,6 +37,32 @@ describe("createChromeStore", () => {
   });
 });
 
+describe("選択の保存", () => {
+  it("選んだグループの ID を保存して読み戻せる。グループとは別のキーに置く", async () => {
+    const area = fakeArea();
+    const store = createChromeStore(area);
+    expect(await store.loadSelected()).toEqual([]);
+    await store.save([{ id: "g1", name: "開発", members: [] }]);
+    await store.saveSelected(["g1", "g2"]);
+    expect(await store.loadSelected()).toEqual(["g1", "g2"]);
+    expect(area.data).toEqual({ groups: [{ id: "g1", name: "開発", members: [] }], selected: ["g1", "g2"] });
+    await store.saveSelected([]);
+    expect(await store.loadSelected()).toEqual([]);
+    expect(await store.load()).toHaveLength(1);
+  });
+
+  it("壊れた選択は読み飛ばす", async () => {
+    expect(await createChromeStore(fakeArea({ selected: ["g1", 2, null, "g2"] })).loadSelected()).toEqual(["g1", "g2"]);
+    expect(await createChromeStore(fakeArea({ selected: "g1" })).loadSelected()).toEqual([]);
+  });
+
+  it("v0.1 の保存データ（選択なし）からそのまま読める", async () => {
+    const store = createChromeStore(fakeArea({ groups: [{ id: "g1", name: "開発", members: [] }] }));
+    expect(await store.load()).toHaveLength(1);
+    expect(await store.loadSelected()).toEqual([]);
+  });
+});
+
 describe("messages", () => {
   it("カレンダーの URL だけを受け付ける", () => {
     expect(isCalendarUrl("https://calendar.google.com/calendar/u/0/r/week")).toBe(true);

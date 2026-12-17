@@ -10,6 +10,8 @@ export function msgMissing(members: Member[]): string {
 /** ポップアップ → コンテンツスクリプト */
 export type Request =
   | { type: "list" }
+  /** 左のメニューを開かずに読む（ポップアップを開いたときの「表示中: N人」用）。閉じていれば unreadable */
+  | { type: "peek" }
   | { type: "switch"; members: Member[] }
   | { type: "showAll" };
 

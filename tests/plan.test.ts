@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { isPersonCalendarId, normalizeId, planShowAll, planSwitch, selectableCalendars } from "../src/core/plan";
-import type { SidebarCalendar } from "../src/core/types";
+import {
+  isPersonCalendarId,
+  mergeSelectedMembers,
+  normalizeId,
+  planShowAll,
+  planSwitch,
+  selectableCalendars,
+  selectionRequest,
+  toggleSelection,
+  validSelection,
+  visiblePeopleCount,
+} from "../src/core/plan";
+import { copyName } from "../src/popup/app";
+import type { Group, SidebarCalendar } from "../src/core/types";
 
 const cal = (id: string, section: "mine" | "other", checked: boolean, name = id): SidebarCalendar => ({ id, name, section, checked });
 
@@ -147,5 +159,101 @@ describe("planShowAll", () => {
 
   it("全員付いていれば何もしない", () => {
     expect(planShowAll([me, alice, bob]).check).toEqual([]);
+  });
+});
+
+describe("複数選択", () => {
+  const dev: Group = { id: "dev", name: "開発", members: [m(alice), m(bob)] };
+  const pm: Group = { id: "pm", name: "PM", members: [{ id: "BOB@example.com", name: "ボブ" }, m(carol)] };
+  const empty: Group = { id: "empty", name: "空", members: [] };
+  const groups = [dev, pm, empty];
+
+  describe("mergeSelectedMembers", () => {
+    it("選んだグループの人を合わせる。同じ人（大文字小文字が違う ID も）は最初の 1 回だけ", () => {
+      expect(mergeSelectedMembers(groups, ["dev", "pm"])).toEqual([m(alice), m(bob), m(carol)]);
+    });
+
+    it("並びは選んだ順ではなく、グループの並び順", () => {
+      expect(mergeSelectedMembers(groups, ["pm", "dev"])).toEqual([m(alice), m(bob), m(carol)]);
+      expect(mergeSelectedMembers([pm, dev], ["dev", "pm"])).toEqual([{ id: "BOB@example.com", name: "ボブ" }, m(carol), m(alice)]);
+    });
+
+    it("選んでいないグループの人は入れない", () => {
+      expect(mergeSelectedMembers(groups, ["pm"])).toEqual([{ id: "BOB@example.com", name: "ボブ" }, m(carol)]);
+    });
+
+    it("グループの中で重なっていても 1 回", () => {
+      expect(mergeSelectedMembers([{ id: "x", name: "x", members: [m(alice), m(alice)] }], ["x"])).toEqual([m(alice)]);
+    });
+
+    it("空のグループ・選択なし・消えたグループの ID は人を増やさない", () => {
+      expect(mergeSelectedMembers(groups, ["empty"])).toEqual([]);
+      expect(mergeSelectedMembers(groups, [])).toEqual([]);
+      expect(mergeSelectedMembers(groups, ["gone"])).toEqual([]);
+    });
+  });
+
+  describe("validSelection", () => {
+    it("今あるグループの ID だけを、グループの並び順で、重複なしで返す", () => {
+      expect(validSelection(groups, ["empty", "gone", "dev", "dev"])).toEqual(["dev", "empty"]);
+      expect(validSelection([], ["dev"])).toEqual([]);
+    });
+  });
+
+  describe("toggleSelection", () => {
+    it("選んでいなければ足し、選んでいれば外す", () => {
+      expect(toggleSelection(groups, [], "pm")).toEqual(["pm"]);
+      expect(toggleSelection(groups, ["pm"], "dev")).toEqual(["dev", "pm"]);
+      expect(toggleSelection(groups, ["dev", "pm"], "dev")).toEqual(["pm"]);
+      expect(toggleSelection(groups, ["pm"], "pm")).toEqual([]);
+    });
+
+    it("消えたグループの ID は、ついでに落とす。ないグループは選べない", () => {
+      expect(toggleSelection(groups, ["gone", "dev"], "pm")).toEqual(["dev", "pm"]);
+      expect(toggleSelection(groups, ["dev"], "gone")).toEqual(["dev"]);
+    });
+  });
+
+  describe("selectionRequest", () => {
+    it("選択が 1 つもなければ全員を表示", () => {
+      expect(selectionRequest(groups, [])).toEqual({ type: "showAll" });
+    });
+
+    it("消えたグループしか選んでいなければ、選択なしと同じ", () => {
+      expect(selectionRequest(groups, ["gone"])).toEqual({ type: "showAll" });
+    });
+
+    it("選択があれば、合わせた人に切り替える", () => {
+      expect(selectionRequest(groups, ["dev", "pm"])).toEqual({ type: "switch", members: [m(alice), m(bob), m(carol)] });
+    });
+
+    it("空のグループだけを選んでいれば、人なしで切り替える（自分だけが表示される）", () => {
+      expect(selectionRequest(groups, ["empty"])).toEqual({ type: "switch", members: [] });
+    });
+
+    it("合わせた人で planSwitch すると、両方の人に付け、それ以外の人は外し、人以外には触らない", () => {
+      const req = selectionRequest([{ id: "a", name: "a", members: [m(alice)] }, { id: "c", name: "c", members: [m(carol)] }], ["a", "c"]);
+      if (req.type !== "switch") throw new Error("switch のはず");
+      const plan = planSwitch(sidebar, req);
+      expect(plan.check).toEqual(["carol@example.com"]);
+      expect(plan.uncheck).toEqual(["bob@example.com"]);
+    });
+  });
+
+  describe("visiblePeopleCount", () => {
+    it("「他のカレンダー」でチェックの付いた人だけを数える（自分・人以外・重複は数えない）", () => {
+      expect(visiblePeopleCount(sidebar)).toBe(2); // alice, bob
+      expect(visiblePeopleCount([...sidebar, { ...alice }])).toBe(2);
+      expect(visiblePeopleCount([me, holidays])).toBe(0);
+    });
+  });
+});
+
+describe("copyName", () => {
+  const g = (name: string): Group => ({ id: name, name, members: [] });
+  it("「〇〇 のコピー」。すでにあれば番号を付ける", () => {
+    expect(copyName("開発", [g("開発")])).toBe("開発 のコピー");
+    expect(copyName("開発", [g("開発"), g("開発 のコピー")])).toBe("開発 のコピー 2");
+    expect(copyName("開発", [g("開発"), g("開発 のコピー"), g("開発 のコピー 2")])).toBe("開発 のコピー 3");
   });
 });
