@@ -9,6 +9,7 @@ import {
 } from "../core/plan";
 import type { Group, Member } from "../core/types";
 import type { BridgeResult, CalendarBridge } from "./bridge";
+import { placeMenu } from "./menu";
 import type { GroupStore } from "./store";
 
 export interface AppDeps {
@@ -129,6 +130,7 @@ export class PopupApp {
       this.el("p", { className: "note" }, PopupApp.NOTE),
       this.statusNode(),
     );
+    this.placeOpenMenu();
   }
 
   private groupRow(g: Group): HTMLLIElement {
@@ -150,7 +152,7 @@ export class PopupApp {
       ),
     );
     const more = this.el("button", { className: "more", title: "その他の操作", onclick: () => this.toggleMenu(g.id) }, "⋯");
-    // 「⋯」のメニューは行の下に並べる（重ねて出すと、最後の行ではポップアップの外に切れてしまうため）
+    // 「⋯」のメニューは行の中に置き、一覧の上に重ねて出す（下の行は動かさない）。向きは placeOpenMenu で決める
     const row = this.el("li", { className: isSelected ? "group selected" : "group", dataset: { groupId: g.id } }, this.el("div", { className: "row" }, pick, more));
 
     if (this.openMenu === g.id) {
@@ -165,6 +167,29 @@ export class PopupApp {
       );
     }
     return row;
+  }
+
+  /**
+   * 開いているメニューを、ポップアップの下端で切れない向きに出す。
+   * 下に収まらなければ上に、どちらにも収まらなければ下に出してポップアップを伸ばす。
+   */
+  private placeOpenMenu(): void {
+    const root = this.deps.root;
+    root.style.minHeight = "";
+    const menu = root.querySelector<HTMLElement>("#group-menu");
+    const row = menu?.closest("li.group")?.querySelector<HTMLElement>(".row");
+    if (!menu || !row) return;
+    const rowRect = row.getBoundingClientRect();
+    const view = this.doc.defaultView;
+    const { direction, extra } = placeMenu({
+      rowTop: rowRect.top,
+      rowBottom: rowRect.bottom,
+      menuHeight: menu.getBoundingClientRect().height,
+      // ポップアップは中身の高さに合わせて開くので、今の中身（main）の下端と窓の高さの大きい方まで使える
+      viewportHeight: Math.max(view?.innerHeight ?? 0, root.getBoundingClientRect().bottom),
+    });
+    menu.classList.add(direction);
+    if (extra > 0) root.style.minHeight = `${root.getBoundingClientRect().height + extra}px`;
   }
 
   /** 「⋯」のメニューを開く。同じ行でもう一度押すと閉じる */
@@ -306,6 +331,7 @@ export class PopupApp {
     }
     this.status = null;
     this.view = "editor";
+    this.deps.root.style.minHeight = "";
     this.visible = visiblePeopleCount(res.calendars);
 
     const people = selectableCalendars(res.calendars);

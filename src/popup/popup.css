@@ -3,7 +3,7 @@
   :root { --accent: #8ab4f8; --accent-bg: #8ab4f824; --line: #5f6368; --muted: #9aa0a6; --bg: #2d2e30; }
 }
 body { margin: 0; width: 320px; }
-main { padding: 14px; }
+main { padding: 14px; box-sizing: border-box; }
 h1 { font-size: 14px; margin: 0 0 10px; }
 ul { list-style: none; margin: 0; padding: 0; }
 button { cursor: pointer; font: inherit; }
@@ -12,7 +12,7 @@ button { cursor: pointer; font: inherit; }
 .head h1 { margin: 0; }
 .visible-count { font-size: 12px; color: var(--accent); background: var(--accent-bg); border-radius: 12px; padding: 2px 10px; white-space: nowrap; }
 
-.groups li.group { margin-bottom: 6px; }
+.groups li.group { position: relative; margin-bottom: 6px; }
 .groups .row { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 8px; }
 .groups li.group.selected .row { border-color: var(--accent); background: var(--accent-bg); }
 .groups .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 0 9px 10px; cursor: pointer; }
@@ -22,7 +22,9 @@ button { cursor: pointer; font: inherit; }
 .groups .members { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .groups .more { flex: none; align-self: stretch; background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 10px; border-radius: 0 8px 8px 0; }
 .groups .more:hover { background: #8882; }
-.menu { width: 120px; margin: 4px 6px 0 auto; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 6px #0003; padding: 4px 0; }
+/* 「⋯」のメニューは一覧の上に重ねて出す（下の行は動かない）。向き（down / up）は app.ts が決める */
+.menu { position: absolute; right: 6px; top: calc(100% - 4px); z-index: 2; width: 120px; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 6px #0003; padding: 4px 0; }
+.menu.up { top: auto; bottom: calc(100% - 4px); }
 .menu button { background: none; border: none; color: inherit; text-align: left; padding: 6px 12px; font-size: 12px; }
 .menu button:hover { background: #8882; }
 .menu .delete { color: #c5221f; }

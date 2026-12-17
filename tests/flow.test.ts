@@ -2,7 +2,7 @@
  * ポップアップと、左の欄を模したカレンダー画面をつないで、
  * 作成 → 選ぶ（複数）→ 選択を外して全員を表示 の流れを確かめる。
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MSG_OPEN_CALENDAR, MSG_UNREADABLE } from "../src/core/messages";
 import { handleRequest } from "../src/content/handler";
 import { PopupApp } from "../src/popup/app";
@@ -303,6 +303,74 @@ describe("作成 → 選ぶ → 全員を表示", () => {
 
       await click(groupRow(root, "開発チーム"), ".more");
       expect(root.querySelector(".menu")).toBeNull();
+    });
+
+    it("メニューは行の中に重ねて出し、一覧の行の数も並びも変えない", async () => {
+      const before = Array.from(root.querySelectorAll("#groups > li")).map((li) => (li as HTMLElement).dataset.groupId);
+      await click(groupRow(root, "開発チーム"), ".more");
+      expect(Array.from(root.querySelectorAll("#groups > li")).map((li) => (li as HTMLElement).dataset.groupId)).toEqual(before);
+      const menuEl = root.querySelector("#group-menu")!;
+      expect(menuEl.parentElement).toBe(groupRow(root, "開発チーム"));
+      expect(menuEl.classList.contains("down")).toBe(true);
+      // 行の箱（.row）の中ではなく、その外に置く（行の枠を広げない）
+      expect(groupRow(root, "開発チーム").querySelector(".row #group-menu")).toBeNull();
+    });
+
+    describe("ポップアップの下端で切れない", () => {
+      /** レイアウトのない jsdom で、行・メニュー・main の位置を決めて測らせる */
+      function layout(opts: { rowTop: number; rowBottom: number; menuHeight: number; mainBottom: number; innerHeight: number }) {
+        const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top, left: 0, right: 320, width: 320, x: 0, y: top, toJSON() {} }) as DOMRect;
+        vi.spyOn(window, "innerHeight", "get").mockReturnValue(opts.innerHeight);
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+          if (this.id === "group-menu") return rect(0, opts.menuHeight);
+          if (this.classList.contains("row")) return rect(opts.rowTop, opts.rowBottom);
+          if (this.id === "app") return rect(0, opts.mainBottom + (parseFloat((this as HTMLElement).style.minHeight) > opts.mainBottom ? parseFloat((this as HTMLElement).style.minHeight) - opts.mainBottom : 0));
+          return rect(0, 0);
+        });
+      }
+      afterEach(() => vi.restoreAllMocks());
+
+      it("下に収まれば下に出す", async () => {
+        layout({ rowTop: 46, rowBottom: 99, menuHeight: 100, mainBottom: 300, innerHeight: 300 });
+        await click(groupRow(root, "開発チーム"), ".more");
+        expect(root.querySelector("#group-menu")!.className).toBe("menu down");
+        expect(root.style.minHeight).toBe("");
+      });
+
+      it("最後の行で下に収まらなければ、上に出す", async () => {
+        layout({ rowTop: 109, rowBottom: 162, menuHeight: 100, mainBottom: 230, innerHeight: 230 });
+        await click(groupRow(root, "PMチーム"), ".more");
+        expect(root.querySelector("#group-menu")!.className).toBe("menu up");
+        expect(root.style.minHeight).toBe("");
+      });
+
+      it("窓が main より高ければ、窓の下端まで使う", async () => {
+        layout({ rowTop: 109, rowBottom: 162, menuHeight: 100, mainBottom: 230, innerHeight: 400 });
+        await click(groupRow(root, "PMチーム"), ".more");
+        expect(root.querySelector("#group-menu")!.className).toBe("menu down");
+      });
+
+      it("上にも下にも収まらなければ、下に出してポップアップを伸ばし、閉じたら戻す", async () => {
+        layout({ rowTop: 46, rowBottom: 99, menuHeight: 100, mainBottom: 150, innerHeight: 150 });
+        await click(groupRow(root, "開発チーム"), ".more");
+        expect(root.querySelector("#group-menu")!.className).toBe("menu down");
+        expect(root.style.minHeight).toBe("195px"); // 150 + (99 - 4 + 100 - 150)
+
+        root.querySelector(".menu button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        expect(root.querySelector(".menu")).toBeNull();
+        expect(root.style.minHeight).toBe("");
+
+        await click(groupRow(root, "開発チーム"), ".more");
+        expect(root.style.minHeight).toBe("195px");
+        await click(root, ".note");
+        expect(root.querySelector(".menu")).toBeNull();
+        expect(root.style.minHeight).toBe("");
+
+        await click(groupRow(root, "開発チーム"), ".more");
+        await click(groupRow(root, "開発チーム"), ".menu .edit");
+        expect(root.querySelector("#group-name")).not.toBeNull();
+        expect(root.style.minHeight).toBe("");
+      });
     });
 
     it("別の行の ⋯ を押すと、そちらに移る", async () => {
