@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { Resvg } from "@resvg/resvg-js";
 import { describe, expect, it } from "vitest";
 import { isCalendarUrl, msgMissing } from "../src/core/messages";
 import { createChromeStore } from "../src/popup/store";
@@ -81,5 +82,31 @@ describe("manifest と権限", () => {
       const src = readFileSync(f, "utf8");
       expect(src, f).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|storage\.sync|https?:\/\/(?!calendar\.google\.com)/);
     }
+  });
+});
+
+describe("アイコン", () => {
+  const manifest = JSON.parse(readFileSync("src/manifest.json", "utf8"));
+  const expected = { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" };
+
+  it("icons と action.default_icon の両方に、16・32・48・128 px を設定している", () => {
+    expect(manifest.icons).toEqual(expected);
+    expect(manifest.action.default_icon).toEqual(expected);
+  });
+
+  it.each(Object.entries(expected))("%s px のファイルがあり、その大きさの PNG になっている", (size, path) => {
+    const file = join("src", path);
+    expect(existsSync(file)).toBe(true);
+    const png = readFileSync(file);
+    expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+    // IHDR の幅と高さ
+    expect(png.readUInt32BE(16)).toBe(Number(size));
+    expect(png.readUInt32BE(20)).toBe(Number(size));
+  });
+
+  it.each(Object.entries(expected))("%s px の PNG が assets/icon.svg から作り直したものと同じ（npm run icons を忘れていない）", (size, path) => {
+    const svg = readFileSync("assets/icon.svg", "utf8");
+    const rendered = new Resvg(svg, { fitTo: { mode: "width", value: Number(size) } }).render().asPng();
+    expect(Buffer.compare(rendered, readFileSync(join("src", path)))).toBe(0);
   });
 });

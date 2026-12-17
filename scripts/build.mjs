@@ -20,4 +20,5 @@ manifest.version = pkg.version;
 writeFileSync("dist/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
 cpSync("src/popup/popup.html", "dist/popup.html");
 cpSync("src/popup/popup.css", "dist/popup.css");
+cpSync("src/icons", "dist/icons", { recursive: true });
 console.log(`built dist/ (v${pkg.version})`);

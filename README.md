@@ -91,6 +91,16 @@ npm run build     # dist/ に拡張機能を組み立てる
 npm run zip       # build して gcal-groups-<版>.zip を作る（Chrome に入れるのはこの zip）
 ```
 
+### アイコン
+
+元の絵は `assets/icon.svg` です。絵を変えたら、次で `src/icons/icon-{16,32,48,128}.png` を作り直し、SVG と PNG を一緒にコミットします。
+
+```sh
+npm run icons     # assets/icon.svg から 16・32・48・128 px の PNG を作る（@resvg/resvg-js を使う）
+```
+
+PNG は `npm run build` で `dist/icons/` にコピーされ、zip にも入ります。PNG が SVG から作り直したものと違うと、`npm test` が落ちます（作り直し忘れの検出）。16 px でも見分けられるよう、細い線や文字は使わず、太い形と強い明暗だけで描いてください。
+
 開発中は `dist/` を「パッケージ化されていない拡張機能を読み込む」で読み込み、`npm run build` のあとに再読み込みします。版は `package.json` の `version` が `manifest.json` に入ります。GitHub Actions でも、PR ごとにテストと zip の作成を回し、zip を成果物として置きます。ウェブストアには載せません。
 
 ### 作り
