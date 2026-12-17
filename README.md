@@ -8,7 +8,7 @@ Googleカレンダー（calendar.google.com）の左の欄の「他のカレン�
 
 ## zip の手に入れ方
 
-次のどちらかで `gcal-groups-<版>.zip`（例: `gcal-groups-0.1.0.zip`）を手に入れます。
+次のどちらかで `gcal-groups-<版>.zip`（例: `gcal-groups-0.2.0.zip`）を手に入れます。
 
 ### A. GitHub Actions の成果物（Artifacts）から取る
 
