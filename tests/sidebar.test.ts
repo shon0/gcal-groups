@@ -137,6 +137,23 @@ describe("handleRequest", () => {
   });
 });
 
+describe("handleRequest の peek（開いたときの人数）", () => {
+  it("左のメニューが開いていれば、何も押さずに読む", async () => {
+    const fake = standardSidebar();
+    const res = await handleRequest(fake.doc, { type: "peek" });
+    expect(res.ok && res.calendars.map((c) => c.id)).toContain(ALICE.id);
+    expect(fake.clicks).toEqual([]);
+    expect(fake.menuClicks()).toBe(0);
+  });
+
+  it.each(["removed", "hidden"] as const)("左のメニューが閉じていれば（%s）、開かずに unreadable", async (drawer) => {
+    const fake = standardSidebar({ drawer });
+    expect(await handleRequest(fake.doc, { type: "peek" }, { pollMs: 1, openTimeoutMs: 10 })).toEqual({ ok: false, error: "unreadable" });
+    expect(fake.menuClicks()).toBe(0);
+    expect(fake.drawerOpen()).toBe(false);
+  });
+});
+
 describe("左のメニューが閉じているとき", () => {
   it.each(["removed", "hidden"] as const)("閉じていれば（%s）メニューのボタンを押して開く", async (drawer) => {
     const fake = standardSidebar({ drawer });

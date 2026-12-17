@@ -1,5 +1,12 @@
 import { MSG_OPEN_CALENDAR, MSG_UNREADABLE, msgMissing } from "../core/messages";
-import { normalizeId, selectableCalendars } from "../core/plan";
+import {
+  normalizeId,
+  selectableCalendars,
+  selectionRequest,
+  toggleSelection,
+  validSelection,
+  visiblePeopleCount,
+} from "../core/plan";
 import type { Group, Member } from "../core/types";
 import type { BridgeResult, CalendarBridge } from "./bridge";
 import type { GroupStore } from "./store";
@@ -18,6 +25,14 @@ const MSG_UNREADABLE_HINT = "左のメニューが閉じていれば開いてか
 /** ポップアップの画面。グループの一覧と、作成・編集の 2 つの画面を切り替える */
 export class PopupApp {
   private groups: Group[] = [];
+  /** 拡張機能が最後に選んだグループの ID（グループの並び順） */
+  private selected: string[] = [];
+  /** 「他のカレンダー」で表示している人の数。左の欄を読めていなければ null */
+  private visible: number | null = null;
+  /** 「⋯」のメニューを開いているグループ */
+  private openMenu: string | null = null;
+  /** カレンダーへの依頼の途中（続けて押されても重ねて送らない） */
+  private busy = false;
   /** 最後に出したお知らせ（テストと画面の再描画で使う） */
   status: { text: string; hint?: string; kind: "info" | "error" } | null = null;
 
@@ -29,8 +44,24 @@ export class PopupApp {
 
   async start(): Promise<void> {
     this.groups = await this.deps.store.load();
+    this.selected = validSelection(this.groups, await this.deps.store.loadSelected());
+    this.visible = null;
+    this.openMenu = null;
+    if (!this.listening) {
+      this.listening = true;
+      const close = (e: Event) => this.closeMenuOn(e);
+      this.deps.root.addEventListener("click", close);
+      this.deps.root.addEventListener("keydown", close);
+    }
     this.renderList();
+    await this.refreshCount();
   }
+
+  private listening = false;
+  /** 今出している画面 */
+  private view: "list" | "editor" = "list";
+  /** カレンダーに反映した回数（開いたときの読み取りが、あとから古い数で上書きしないように使う） */
+  private applied = 0;
 
   // ---- 共通 ----
 
@@ -72,62 +103,151 @@ export class PopupApp {
 
   // ---- 一覧 ----
 
+  /** 行を押したときの説明 */
+  static readonly NOTE = "行を押すたびに選択が付いたり外れたりし、その場でカレンダーに反映されます。";
+
   renderList(): void {
+    this.view = "list";
     const list = this.el("ul", { className: "groups", id: "groups" });
     if (this.groups.length === 0) {
       list.append(this.el("li", { className: "empty" }, "グループはまだありません"));
     }
-    for (const g of this.groups) {
-      list.append(
-        this.el(
-          "li",
-          { className: "group", dataset: { groupId: g.id } },
-          this.el("button", { className: "switch", title: `「${g.name}」に切り替える`, onclick: () => this.switchTo(g.id) }, g.name),
-          this.el("span", { className: "count" }, `${g.members.length}人`),
-          this.el("button", { className: "edit", onclick: () => this.openEditor(g.id) }, "編集"),
-          this.el("button", { className: "delete", onclick: () => this.remove(g.id) }, "削除"),
-        ),
-      );
-    }
+    for (const g of this.groups) list.append(this.groupRow(g));
+
+    const head = this.el("div", { className: "head" }, this.el("h1", {}, "カレンダーのグループ"));
+    if (this.visible !== null) head.append(this.el("span", { className: "visible-count", id: "visible-count" }, `表示中: ${this.visible}人`));
 
     this.deps.root.replaceChildren(
-      this.el("h1", {}, "カレンダーのグループ"),
+      head,
       list,
       this.el(
         "div",
-        { className: "actions" },
-        this.el("button", { id: "show-all", onclick: () => this.showAll() }, "すべて表示"),
-        this.el("button", { id: "new-group", onclick: () => this.openEditor(null) }, "新しいグループ"),
+        { className: "foot" },
+        this.el("button", { id: "show-all", className: "link", onclick: () => this.clearSelection() }, "選択を外して全員を表示"),
+        this.el("button", { id: "new-group", className: "primary", onclick: () => this.openEditor(null) }, "＋ 新しいグループ"),
       ),
+      this.el("p", { className: "note" }, PopupApp.NOTE),
       this.statusNode(),
     );
   }
 
-  async switchTo(groupId: string): Promise<void> {
-    const group = this.groups.find((g) => g.id === groupId);
-    if (!group) return;
-    const res = await this.deps.bridge.send({ type: "switch", members: group.members });
-    if (!this.showFailure(res)) {
-      const lines: string[] = [];
-      if (res.missing.length > 0) lines.push(msgMissing(res.missing));
-      if (res.failed.length > 0) lines.push(`切り替えられなかったカレンダー: ${this.namesOf(res.failed, res.calendars)}`);
-      this.status =
-        lines.length > 0
-          ? { text: lines.join("\n"), kind: "error" }
-          : { text: `「${group.name}」に切り替えました`, kind: "info" };
+  private groupRow(g: Group): HTMLLIElement {
+    const isSelected = this.selected.includes(g.id);
+    const names = g.members.map((m) => m.name || m.id);
+    const summary = names.length > 0 ? `${names.length}人 · ${names.join("、")}` : "0人";
+
+    const box = this.el("input", { type: "checkbox", className: "pick-box", checked: isSelected });
+    box.addEventListener("change", () => void this.toggle(g.id));
+    const pick = this.el(
+      "label",
+      { className: "pick", title: isSelected ? `「${g.name}」の選択を外す` : `「${g.name}」を選ぶ` },
+      box,
+      this.el(
+        "span",
+        { className: "info" },
+        this.el("span", { className: "name" }, g.name),
+        this.el("span", { className: "members", title: summary }, summary),
+      ),
+    );
+    const more = this.el("button", { className: "more", title: "その他の操作", onclick: () => this.toggleMenu(g.id) }, "⋯");
+    // 「⋯」のメニューは行の下に並べる（重ねて出すと、最後の行ではポップアップの外に切れてしまうため）
+    const row = this.el("li", { className: isSelected ? "group selected" : "group", dataset: { groupId: g.id } }, this.el("div", { className: "row" }, pick, more));
+
+    if (this.openMenu === g.id) {
+      row.append(
+        this.el(
+          "div",
+          { className: "menu", id: "group-menu" },
+          this.el("button", { className: "edit", onclick: () => this.openEditor(g.id) }, "編集"),
+          this.el("button", { className: "duplicate", onclick: () => this.duplicate(g.id) }, "複製"),
+          this.el("button", { className: "delete", onclick: () => this.remove(g.id) }, "削除"),
+        ),
+      );
     }
+    return row;
+  }
+
+  /** 「⋯」のメニューを開く。同じ行でもう一度押すと閉じる */
+  toggleMenu(groupId: string | null): void {
+    this.openMenu = this.openMenu === groupId ? null : groupId;
     this.renderList();
   }
 
-  async showAll(): Promise<void> {
-    const res = await this.deps.bridge.send({ type: "showAll" });
-    if (!this.showFailure(res)) {
-      this.status =
-        res.failed.length > 0
-          ? { text: `切り替えられなかったカレンダー: ${this.namesOf(res.failed, res.calendars)}`, kind: "error" }
-          : { text: "すべて表示しました", kind: "info" };
+  /** メニューの外を押したり Esc を押したりしたら閉じる */
+  private closeMenuOn(event: Event): void {
+    if (this.openMenu === null) return;
+    if (event instanceof KeyboardEvent) {
+      if (event.key !== "Escape") return;
+    } else {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".menu, .more")) return;
     }
+    this.openMenu = null;
     this.renderList();
+  }
+
+  /** 行を押したとき: 選択を付け外しして、その場でカレンダーに反映する */
+  async toggle(groupId: string): Promise<void> {
+    if (this.busy) {
+      this.renderList(); // 押した見た目を戻す
+      return;
+    }
+    await this.applySelection(toggleSelection(this.groups, this.selected, groupId));
+  }
+
+  /** 「選択を外して全員を表示」 */
+  async clearSelection(): Promise<void> {
+    if (this.busy) return;
+    await this.applySelection([]);
+  }
+
+  /**
+   * 選択をカレンダーに反映する。うまくいったときだけ選択を保存する
+   * （カレンダーの画面が開いていないときなどは、選択を前のままにして、印と表示がずれないようにする）。
+   * okText を渡すと、うまくいったときの文言をそれにする。
+   */
+  private async applySelection(next: string[], okText?: string): Promise<boolean> {
+    this.busy = true;
+    this.openMenu = null;
+    try {
+      const res = await this.deps.bridge.send(selectionRequest(this.groups, next));
+      if (this.showFailure(res)) return false;
+      this.applied++;
+      this.selected = validSelection(this.groups, next);
+      await this.deps.store.saveSelected(this.selected);
+      this.visible = visiblePeopleCount(res.calendars);
+
+      const lines: string[] = [];
+      if (res.missing.length > 0) lines.push(msgMissing(res.missing));
+      if (res.failed.length > 0) lines.push(`切り替えられなかったカレンダー: ${this.namesOf(res.failed, res.calendars)}`);
+      if (lines.length > 0) {
+        this.status = { text: (okText ? [okText, ...lines] : lines).join("\n"), kind: "error" };
+      } else {
+        this.status = { text: okText ?? this.selectionText(), kind: "info" };
+      }
+      return true;
+    } finally {
+      this.busy = false;
+      this.renderList();
+    }
+  }
+
+  private selectionText(): string {
+    if (this.selected.length === 0) return "選択を外して全員を表示しました";
+    const names = this.groups.filter((g) => this.selected.includes(g.id)).map((g) => `「${g.name}」`);
+    return `${names.join("")}の人を表示しました`;
+  }
+
+  /**
+   * ポップアップを開いたとき、「表示中: N人」のために左の欄を読む。
+   * 開いただけで左のメニューを開かないよう peek を使う。読めなくても何も言わない（数を出さないだけ）
+   */
+  private async refreshCount(): Promise<void> {
+    const before = this.applied;
+    const res = await this.deps.bridge.send({ type: "peek" });
+    if (!res.ok || this.applied !== before) return;
+    this.visible = visiblePeopleCount(res.calendars);
+    if (this.view === "list") this.renderList();
   }
 
   private namesOf(ids: string[], calendars: { id: string; name: string }[]): string {
@@ -136,26 +256,57 @@ export class PopupApp {
       .join("、");
   }
 
+  /** 「複製」: 同じ人で新しいグループを作り、元のグループのすぐ下に置く。選択はしない */
+  async duplicate(groupId: string): Promise<void> {
+    const index = this.groups.findIndex((g) => g.id === groupId);
+    if (index < 0) return;
+    const source = this.groups[index];
+    const copy: Group = { id: this.deps.newId(), name: copyName(source.name, this.groups), members: structuredClone(source.members) };
+    this.groups.splice(index + 1, 0, copy);
+    await this.persist();
+    this.openMenu = null;
+    this.status = { text: `「${copy.name}」を作りました`, kind: "info" };
+    this.renderList();
+  }
+
+  /** 「削除」: 確かめてから消す。選んでいたグループなら、残りの選択でカレンダーを合わせ直す */
   async remove(groupId: string): Promise<void> {
     const group = this.groups.find((g) => g.id === groupId);
     if (!group) return;
-    if (!this.deps.confirm(`「${group.name}」を削除しますか？`)) return;
+    this.openMenu = null;
+    if (!this.deps.confirm(`「${group.name}」を削除しますか？`)) {
+      this.renderList();
+      return;
+    }
+    const wasSelected = this.selected.includes(groupId);
     this.groups = this.groups.filter((g) => g.id !== groupId);
     await this.persist();
-    this.status = { text: `「${group.name}」を削除しました`, kind: "info" };
+    const okText = `「${group.name}」を削除しました`;
+    if (wasSelected) {
+      // 消したグループは選択に残せないので、カレンダーに反映できなくても選択からは外す
+      this.selected = validSelection(this.groups, this.selected);
+      await this.deps.store.saveSelected(this.selected);
+      await this.applySelection(this.selected, okText);
+      return;
+    }
+    this.status = { text: okText, kind: "info" };
     this.renderList();
   }
 
   // ---- 作成・編集 ----
 
   async openEditor(groupId: string | null): Promise<void> {
+    if (this.busy) return;
     const group = groupId ? this.groups.find((g) => g.id === groupId) : undefined;
+    this.openMenu = null;
     const res = await this.deps.bridge.send({ type: "list" });
     if (this.showFailure(res)) {
       this.renderList();
       return;
     }
     this.status = null;
+    this.view = "editor";
+    this.visible = visiblePeopleCount(res.calendars);
 
     const people = selectableCalendars(res.calendars);
     const chosen = new Set((group?.members ?? []).map((m) => normalizeId(m.id)));
@@ -194,7 +345,13 @@ export class PopupApp {
         this.groups.push({ id: this.deps.newId(), name, members });
       }
       await this.persist();
-      this.status = { text: `「${name}」を保存しました`, kind: "info" };
+      const okText = `「${name}」を保存しました`;
+      // 選んでいるグループの人を変えたら、カレンダーも合わせ直す
+      if (group && this.selected.includes(group.id)) {
+        await this.applySelection(this.selected, okText);
+        return;
+      }
+      this.status = { text: okText, kind: "info" };
       this.renderList();
     };
 
@@ -212,5 +369,15 @@ export class PopupApp {
       ),
     );
     nameInput.focus();
+  }
+}
+
+/** 複製したグループの名前。「〇〇 のコピー」、すでにあれば「〇〇 のコピー 2」… */
+export function copyName(name: string, groups: Group[]): string {
+  const taken = new Set(groups.map((g) => g.name));
+  const base = `${name} のコピー`;
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
   }
 }
