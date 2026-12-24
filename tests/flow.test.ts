@@ -567,7 +567,7 @@ describe("作成 → 選ぶ → 全員を表示", () => {
     expect(fake.state()).toMatchObject({ [ALICE.id]: true, [BOB.id]: false, [CAROL.id]: false });
   });
 
-  it("人のいないグループだけを選ぶと、自分だけを表示する", async () => {
+  it("人のいないグループだけを選ぶと、他のカレンダーの人は全員外れる", async () => {
     await store.save([{ id: "g9", name: "空", members: [] }]);
     await reopen();
     expect(groupRow(root, "空").querySelector(".members")?.textContent).toBe("0人");

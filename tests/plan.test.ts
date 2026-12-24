@@ -84,11 +84,11 @@ describe("planSwitch", () => {
     expect(plan.uncheck).toEqual([]);
   });
 
-  it("自分のカレンダーは外さない。外れていれば付ける", () => {
-    const off = [{ ...me, checked: false }, alice];
-    const plan = planSwitch(off, { members: [] });
-    expect(plan.check).toEqual(["me@example.com"]);
-    expect(plan.uncheck).toEqual(["alice@example.com"]);
+  it("マイカレンダーは、付いていても外れていても触らない", () => {
+    for (const checked of [true, false]) {
+      const plan = planSwitch([{ ...me, checked }, alice], { members: [] });
+      expect([...plan.check, ...plan.uncheck]).not.toContain(me.id);
+    }
   });
 
   it("自分をグループに入れても、自分は「他のカレンダー」として扱わない", () => {
@@ -131,7 +131,7 @@ describe("planSwitch", () => {
     expect(plan.missing).toEqual([]);
   });
 
-  it("空のグループなら、他のカレンダーの人を全員外す（自分は残す）", () => {
+  it("空のグループなら、他のカレンダーの人を全員外す（自分には触らない）", () => {
     const plan = planSwitch(sidebar, { members: [] });
     expect(plan.check).toEqual([]);
     expect(plan.uncheck).toEqual(["alice@example.com", "bob@example.com"]);
@@ -150,9 +150,9 @@ describe("planSwitch", () => {
 });
 
 describe("planShowAll", () => {
-  it("自分と他のカレンダーの人全員に付ける。人以外には触らない", () => {
+  it("他のカレンダーの人全員に付ける。マイカレンダーと人以外には触らない", () => {
     const plan = planShowAll([{ ...me, checked: false }, ...sidebar.slice(1)]);
-    expect(plan.check).toEqual(["me@example.com", "carol@example.com"]);
+    expect(plan.check).toEqual(["carol@example.com"]);
     expect(plan.uncheck).toEqual([]);
     expect(plan.missing).toEqual([]);
   });
@@ -227,7 +227,7 @@ describe("複数選択", () => {
       expect(selectionRequest(groups, ["dev", "pm"])).toEqual({ type: "switch", members: [m(alice), m(bob), m(carol)] });
     });
 
-    it("空のグループだけを選んでいれば、人なしで切り替える（自分だけが表示される）", () => {
+    it("空のグループだけを選んでいれば、人なしで切り替える（他のカレンダーの人は全員外れる）", () => {
       expect(selectionRequest(groups, ["empty"])).toEqual({ type: "switch", members: [] });
     });
 
