@@ -6,6 +6,13 @@ Googleカレンダー（calendar.google.com）の左の欄の「他のカレン�
 - 読めるのは calendar.google.com の画面だけです。外部への通信はしません。予定の中身は読まず、左の欄のカレンダーの名前とチェックだけを扱います
 - グループと、最後に選んだグループは、そのPCのChromeの中（`chrome.storage.local`）だけに保存します。同期も共有もしません
 
+## 画面
+
+グループの一覧と、グループを作る画面です（名前は架空です）。
+
+<img src="docs/images/popup-list.png" width="320" alt="グループの一覧。開発チームとPMチームを選んでいて、表示中は5人">
+<img src="docs/images/popup-edit.png" width="320" alt="新しいグループの画面。グループ名を入れ、「他のカレンダー」の人にチェックを付ける">
+
 ## zip の手に入れ方
 
 次のどちらかで `gcal-groups-<版>.zip`（例: `gcal-groups-0.2.0.zip`）を手に入れます。
