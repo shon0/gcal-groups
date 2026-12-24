@@ -32,6 +32,8 @@ export class PopupApp {
   private visible: number | null = null;
   /** 「⋯」のメニューを開いているグループ */
   private openMenu: string | null = null;
+  /** ドラッグしているグループ */
+  private dragged: string | null = null;
   /** カレンダーへの依頼の途中（続けて押されても重ねて送らない） */
   private busy = false;
   /** 最後に出したお知らせ（テストと画面の再描画で使う） */
@@ -105,7 +107,7 @@ export class PopupApp {
   // ---- 一覧 ----
 
   /** 行を押したときの説明 */
-  static readonly NOTE = "行を押すたびに選択が付いたり外れたりし、その場でカレンダーに反映されます。";
+  static readonly NOTE = "行を押すたびに選択が付いたり外れたりし、その場でカレンダーに反映されます。行はドラッグか Alt+↑↓ で並び替えられます。";
 
   renderList(): void {
     this.view = "list";
@@ -155,6 +157,8 @@ export class PopupApp {
     // 「⋯」のメニューは行の中に置き、一覧の上に重ねて出す（下の行は動かさない）。向きは placeOpenMenu で決める
     const row = this.el("li", { className: isSelected ? "group selected" : "group", dataset: { groupId: g.id } }, this.el("div", { className: "row" }, pick, more));
 
+    this.makeSortable(row, g.id);
+
     if (this.openMenu === g.id) {
       row.append(
         this.el(
@@ -167,6 +171,51 @@ export class PopupApp {
       );
     }
     return row;
+  }
+
+  /** 行をドラッグするか、行の中で Alt+↑↓ を押すと並び替える */
+  private makeSortable(row: HTMLLIElement, groupId: string): void {
+    row.draggable = true;
+    row.addEventListener("dragstart", () => {
+      this.dragged = groupId;
+    });
+    row.addEventListener("dragend", () => {
+      this.dragged = null;
+      row.parentElement?.querySelector(".over")?.classList.remove("over");
+    });
+    row.addEventListener("dragover", (e) => {
+      // グループの行でないもの（文字列やファイル）は受け付けない
+      if (this.dragged === null || this.dragged === groupId) return;
+      e.preventDefault();
+      row.classList.add("over");
+    });
+    row.addEventListener("dragleave", (e) => {
+      if (!row.contains(e.relatedTarget as Node | null)) row.classList.remove("over");
+    });
+    row.addEventListener("drop", (e) => {
+      e.preventDefault();
+      if (this.dragged !== null) void this.move(this.dragged, this.groups.findIndex((g) => g.id === groupId));
+    });
+    row.addEventListener("keydown", (e) => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      const to = this.groups.findIndex((g) => g.id === groupId) + (e.key === "ArrowUp" ? -1 : 1);
+      void this.move(groupId, to);
+    });
+  }
+
+  /** グループを to 番目に動かして保存する。選ばれている人は変わらないので、カレンダーには触らない */
+  async move(groupId: string, to: number): Promise<void> {
+    const from = this.groups.findIndex((g) => g.id === groupId);
+    if (from < 0 || to < 0 || to >= this.groups.length || from === to) return;
+    this.groups.splice(to, 0, ...this.groups.splice(from, 1));
+    this.selected = validSelection(this.groups, this.selected);
+    this.openMenu = null;
+    this.renderList();
+    // 作り直した行にフォーカスを戻して、続けて動かせるようにする
+    this.deps.root.querySelectorAll<HTMLElement>(".pick-box")[to]?.focus();
+    await this.persist();
+    await this.deps.store.saveSelected(this.selected);
   }
 
   /**

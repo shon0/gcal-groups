@@ -12,6 +12,7 @@ button { cursor: pointer; font: inherit; }
 .groups li.group { position: relative; margin-bottom: 6px; }
 .groups .row { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 8px; }
 .groups li.group.selected .row { border-color: var(--accent); background: var(--accent-bg); }
+.groups li.group.over .row { border: 1px dashed var(--accent); }
 .groups .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 0 9px 10px; cursor: pointer; }
 .groups .pick-box { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .groups .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }

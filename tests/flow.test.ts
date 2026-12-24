@@ -503,6 +503,54 @@ describe("作成 → 選ぶ → 全員を表示", () => {
     });
   });
 
+  describe("並び替え", () => {
+    const order = () => Array.from(root.querySelectorAll("li.group .name")).map((n) => n.textContent);
+    const fire = async (name: string, event: Event) => {
+      groupRow(root, name).dispatchEvent(event);
+      for (let i = 0; i < 20; i++) await flush();
+    };
+    const drag = async (from: string, to: string) => {
+      await fire(from, new Event("dragstart", { bubbles: true }));
+      await fire(to, new Event("drop", { bubbles: true, cancelable: true }));
+      // 落としたあとの行は作り直されている
+    };
+    const altArrow = (name: string, key: "ArrowUp" | "ArrowDown") =>
+      fire(name, new KeyboardEvent("keydown", { key, altKey: true, bubbles: true }));
+
+    beforeEach(async () => {
+      await createGroup(root, "A", [ALICE.id]);
+      await createGroup(root, "B", [BOB.id]);
+      await createGroup(root, "C", [CAROL.id]);
+    });
+
+    it("ドラッグで下にも上にも動かせ、保存される", async () => {
+      await drag("A", "C");
+      expect(order()).toEqual(["B", "C", "A"]);
+      await drag("A", "B");
+      expect(order()).toEqual(["A", "B", "C"]);
+      await drag("C", "A");
+      expect(store.groups.map((g) => g.name)).toEqual(["C", "A", "B"]);
+    });
+
+    it("Alt+↑↓ で動かせ、端より先には動かない", async () => {
+      await altArrow("A", "ArrowUp");
+      expect(order()).toEqual(["A", "B", "C"]);
+      await altArrow("A", "ArrowDown");
+      expect(order()).toEqual(["B", "A", "C"]);
+      expect(document.activeElement).toBe(groupRow(root, "A").querySelector(".pick-box"));
+    });
+
+    it("選んでいるグループを動かすと、選択の保存順も合わせ、カレンダーには触らない", async () => {
+      await pick(root, "A");
+      await pick(root, "B");
+      const send = vi.spyOn(bridge, "send");
+      await altArrow("B", "ArrowUp");
+      expect(send).not.toHaveBeenCalled();
+      expect(store.selected).toEqual([store.groups[0].id, store.groups[1].id]);
+      expect(selectedNames(root)).toEqual(["B", "A"]);
+    });
+  });
+
   it("グループ名が空なら保存しない", async () => {
     await click(root, "#new-group");
     await click(root, "#save");
