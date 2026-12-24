@@ -1,7 +1,4 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; font-size: 13px; --accent: #1a73e8; --accent-bg: #e8f0fe; --line: #dadce0; --muted: #5f6368; --bg: #fff; }
-@media (prefers-color-scheme: dark) {
-  :root { --accent: #8ab4f8; --accent-bg: #8ab4f824; --line: #5f6368; --muted: #9aa0a6; --bg: #2d2e30; }
-}
+:root { color-scheme: light; font-family: system-ui, sans-serif; font-size: 13px; --accent: #1a73e8; --accent-bg: #e8f0fe; --line: #dadce0; --muted: #5f6368; --bg: #fff; }
 body { margin: 0; width: 320px; }
 main { padding: 14px; box-sizing: border-box; }
 h1 { font-size: 14px; margin: 0 0 10px; }
@@ -34,7 +31,6 @@ button { cursor: pointer; font: inherit; }
 .foot .link { background: none; border: none; padding: 0; color: var(--accent); font-size: 12px; text-align: left; }
 .foot .link:hover { text-decoration: underline; }
 .foot .primary { font-size: 12px; padding: 5px 12px; border-radius: 16px; background: var(--accent); color: #fff; border: none; white-space: nowrap; }
-@media (prefers-color-scheme: dark) { .foot .primary { color: #202124; } .menu .delete { color: #f28b82; } }
 .note { font-size: 11px; color: var(--muted); margin: 8px 0 0; }
 
 .actions { display: flex; gap: 8px; margin-top: 12px; }
