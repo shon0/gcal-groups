@@ -41,11 +41,6 @@ export function selectableCalendars(calendars: SidebarCalendar[]): SidebarCalend
   return result;
 }
 
-/** 自分のカレンダー（マイカレンダーにある、メールアドレスの ID のもの） */
-function ownCalendars(calendars: SidebarCalendar[]): SidebarCalendar[] {
-  return calendars.filter((c) => c.section === "mine" && isPersonCalendarId(c.id));
-}
-
 function uniqueMembers(members: Member[]): Member[] {
   const seen = new Set<string>();
   return members.filter((m) => {
@@ -60,7 +55,7 @@ function uniqueMembers(members: Member[]): Member[] {
  * グループに切り替えるときに、どのチェックを付け外しするかを決める。
  * - グループの人: 付ける
  * - 「他のカレンダー」のそれ以外の人: 外す
- * - 自分のカレンダー: 常に表示（外れていれば付ける）
+ * - マイカレンダー: 触らない（今の状態を引き継ぐ）
  * - 人以外（祝日・誕生日・タスク・共有カレンダーなど）: 触らない
  * - 左の欄にいないグループの人: missing に入れる
  * すでに望む状態のものは操作しない。
@@ -73,9 +68,6 @@ export function planSwitch(calendars: SidebarCalendar[], group: Pick<Group, "mem
   const check: string[] = [];
   const uncheck: string[] = [];
 
-  for (const own of ownCalendars(calendars)) {
-    if (!own.checked) check.push(own.id);
-  }
   for (const person of people) {
     const want = wanted.has(normalizeId(person.id));
     if (want && !person.checked) check.push(person.id);
@@ -86,9 +78,9 @@ export function planSwitch(calendars: SidebarCalendar[], group: Pick<Group, "mem
   return { check, uncheck, missing };
 }
 
-/** 「すべて表示」: 自分と「他のカレンダー」の人全員にチェックを付ける。人以外には触らない */
+/** 「すべて表示」: 「他のカレンダー」の人全員にチェックを付ける。マイカレンダーと人以外には触らない */
 export function planShowAll(calendars: SidebarCalendar[]): TogglePlan {
-  const targets = [...ownCalendars(calendars), ...selectableCalendars(calendars)];
+  const targets = selectableCalendars(calendars);
   return { check: targets.filter((c) => !c.checked).map((c) => c.id), uncheck: [], missing: [] };
 }
 
@@ -119,7 +111,7 @@ export function toggleSelection(groups: Group[], selectedIds: readonly string[],
  * 選択に合わせてカレンダーに送る依頼。
  * - 選択が 1 つもない: 全員を表示（showAll）
  * - 選択がある: 選んだグループの人を合わせた全員に切り替える（switch）。
- *   選んだグループがどれも空なら、自分だけが表示される
+ *   選んだグループがどれも空なら、他のカレンダーの人は全員外れる
  */
 export function selectionRequest(
   groups: Group[],
